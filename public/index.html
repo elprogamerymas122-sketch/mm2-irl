@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0d0a18">
-  <meta name="description" content="MM2 en la vida real: asesino, sheriff e inocente con insignias QR y la cámara del móvil.">
+  <meta name="description" content="MM2 en la vida real: asesino, sheriff e inocente con cámara AR, reconocimiento facial y poderes del asesino.">
   <title>MM2 IRL — Asesino, Sheriff e Inocente</title>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
@@ -28,7 +28,7 @@
 
     <section class="card">
       <h2 class="card-title">Crear sala</h2>
-      <p class="muted small">Elige tu número: el de tu tarjeta impresa (Jugador 1–5).</p>
+      <p class="muted small">Elige tu número de jugador (1–5). No hay tarjetas que imprimir.</p>
       <div id="createSlots" class="slot-grid"></div>
     </section>
 
@@ -42,40 +42,71 @@
     </section>
 
     <p class="hint">Mínimo 3 jugadores · Máximo 5 · Todos en el mismo lugar</p>
-    <a class="link-btn" href="/insignias.html" target="_blank" rel="noopener">🖨️ Imprimir insignias (Jugador 1–5)</a>
+    <p class="hint">📸 Cámara AR con detección de cuerpos y reconocimiento facial · Sin QR</p>
   </main>
 
   <!-- ===================== APP ===================== -->
   <main id="app" class="app hidden"></main>
 
-  <!-- ===================== CÁMARA ===================== -->
+  <!-- ===================== CÁMARA AR ===================== -->
   <div id="camera" class="camera hidden" aria-hidden="true">
     <video id="camVideo" playsinline autoplay muted></video>
+    <canvas id="arCanvas" class="ar-canvas" aria-hidden="true"></canvas>
     <div class="cam-shade"></div>
 
     <div class="cam-top">
       <button id="camClose" class="btn ghost small" type="button">✕ Cerrar</button>
-      <div id="camBadge" class="chip chip-dark">Cámara</div>
+      <div class="cam-top-right">
+        <div id="camBadge" class="chip chip-dark">Cámara AR</div>
+        <button id="camManual" class="btn ghost small" type="button" data-action="cam-manual">🖐 Manual</button>
+      </div>
     </div>
 
     <div class="crosshair" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-    <div class="cam-hint" id="camHint">Apunta al QR de tu objetivo</div>
+    <div class="cam-hint" id="camHint">Apunta a una persona</div>
 
     <div class="cam-bottom">
-      <div id="camIdle" class="cam-idle">Iniciando cámara…</div>
+      <div id="camIdle" class="cam-idle">
+        <div class="cam-spinner" aria-hidden="true"></div>
+        <div id="camIdleText">Iniciando cámara…</div>
+        <button id="camFallbackBtn" class="btn ghost small hidden" type="button" data-action="cam-manual">🖐 Usar modo manual</button>
+      </div>
+
       <div id="camTarget" class="cam-target hidden">
         <div class="cam-target-info">
-          <div class="cam-target-label" id="camTargetLabel">Objetivo detectado</div>
-          <div class="cam-target-name" id="camTargetName">Jugador 3</div>
+          <div class="cam-target-label" id="camTargetLabel">Objetivo fijado</div>
+          <div class="cam-target-name" id="camTargetName">—</div>
           <div class="cam-target-sub" id="camTargetSub"></div>
         </div>
-        <button id="fireBtn" class="btn danger big" type="button">DISPARAR</button>
+        <div id="camChips" class="cam-chips"></div>
+        <div class="cam-actions">
+          <button id="fireBtn" class="btn danger big" type="button">ATACAR</button>
+          <button id="meleeBtn" class="btn melee hidden" type="button">🗡️ MELEE (cerca)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== REGISTRO FACIAL ===================== -->
+  <div id="faceReg" class="modal hidden" aria-hidden="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>📸 Registrar mi cara</h2>
+        <button id="regClose" class="btn ghost small" type="button" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="reg-video-wrap">
+        <video id="regVideo" playsinline autoplay muted></video>
+        <div id="regStatus" class="reg-status">Cargando reconocimiento facial…</div>
+      </div>
+      <p class="muted small">Solo se guarda una huella de 128 números en la sala; no se guarda ni se sube ninguna foto. Sirve para que la cámara AR te reconozca y ponga tu nombre sobre tu cuerpo.</p>
+      <div class="row gap">
+        <button id="regCapture" class="btn primary" type="button" disabled>📸 Capturar mi cara</button>
+        <button id="regCancel" class="btn ghost" type="button">Cancelar</button>
       </div>
     </div>
   </div>
 
   <script src="/socket.io/socket.io.js"></script>
-  <script src="/vendor/jsQR.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

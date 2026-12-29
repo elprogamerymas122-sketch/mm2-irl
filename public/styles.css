@@ -14,6 +14,7 @@
   --green: #3ddc97;
   --cyan: #38c9ff;
   --purple: #a071ff;
+  --orange: #ff9f43;
   --radius: 18px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -338,6 +339,7 @@ a { color: var(--cyan); }
   white-space: nowrap;
 }
 .tag.gold { background: rgba(255, 201, 60, 0.16); color: var(--gold); }
+.tag.face { background: rgba(56, 201, 255, 0.14); color: #9fe6ff; }
 .tag.murderer { background: rgba(255, 59, 92, 0.16); color: #ff8fa3; }
 .tag.sheriff { background: rgba(255, 201, 60, 0.14); color: #ffd97a; }
 .tag.innocent { background: rgba(61, 220, 151, 0.14); color: #7ff0c1; }
@@ -345,6 +347,15 @@ a { color: var(--cyan); }
 .state { font-size: 13px; color: var(--muted); white-space: nowrap; }
 
 .waiting { text-align: center; color: var(--muted); padding: 12px 6px 4px; font-size: 14px; }
+.center-note { text-align: center; margin-top: 9px; }
+
+/* ---------- Registro facial / tarjeta de cara ---------- */
+
+.face-card { border-color: rgba(56, 201, 255, 0.3); }
+.face-card.done { border-color: rgba(61, 220, 151, 0.32); }
+.face-title { font-weight: 900; font-size: 17px; margin-bottom: 3px; }
+.face-card p { margin: 0 0 10px; }
+.manual-btn { width: 100%; margin-top: 9px; }
 
 .rules { margin: 0; padding-left: 20px; color: #d9d3ef; font-size: 14.5px; }
 .rules li { margin-bottom: 7px; }
@@ -432,22 +443,49 @@ a { color: var(--cyan); }
 .cooldown { font-size: 13px; font-weight: 800; color: var(--green); white-space: nowrap; }
 .cooldown.reloading { color: var(--gold); }
 
-/* ---------- Insignia QR ---------- */
+/* ---------- Poderes del asesino ---------- */
 
-.badge-card { padding-bottom: 18px; }
-.badge-title { font-size: 30px; font-weight: 900; letter-spacing: 1px; line-height: 1.15; }
-.badge-name { color: var(--muted); margin-top: -2px; }
-.qr-img {
-  display: block;
-  width: min(68vw, 250px);
-  height: auto;
-  margin: 12px auto;
-  background: #fff;
-  padding: 10px;
-  border-radius: 14px;
-  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.35);
+.instinct-card {
+  border-color: rgba(160, 113, 255, 0.65);
+  background: linear-gradient(180deg, rgba(160, 113, 255, 0.2), rgba(160, 113, 255, 0.04)), var(--card);
 }
-.qr-pickup { width: min(72vw, 270px); }
+.instinct-card p { margin: 4px 0 6px; font-size: 15px; }
+.powers-card { border-color: rgba(255, 59, 92, 0.32); }
+.power-list { display: flex; flex-direction: column; gap: 8px; }
+.power-btn {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  text-align: left;
+  background: var(--card2);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 10px 12px;
+  min-height: 58px;
+  color: var(--text);
+  touch-action: manipulation;
+}
+.power-btn:active { transform: scale(0.985); }
+.power-btn:disabled { cursor: default; opacity: 1; }
+.power-btn.active {
+  border-color: rgba(160, 113, 255, 0.75);
+  background: linear-gradient(135deg, rgba(160, 113, 255, 0.3), rgba(56, 201, 255, 0.08));
+  box-shadow: 0 0 0 3px rgba(160, 113, 255, 0.15);
+}
+.power-btn.armed {
+  border-color: rgba(255, 122, 60, 0.75);
+  background: linear-gradient(135deg, rgba(255, 59, 92, 0.24), rgba(255, 201, 60, 0.12));
+  box-shadow: 0 0 0 3px rgba(255, 122, 60, 0.14);
+}
+.power-btn.used { opacity: 0.5; }
+.power-icon { font-size: 25px; flex: 0 0 30px; text-align: center; }
+.power-body { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.power-name { font-weight: 900; font-size: 15px; }
+.power-desc { color: var(--muted); font-size: 12.5px; line-height: 1.3; }
+.power-btn.active .power-desc,
+.power-btn.armed .power-desc { color: #f3ecff; }
+.powers-card p { margin: 10px 0 0; }
 
 /* ---------- Feed ---------- */
 
@@ -476,6 +514,7 @@ a { color: var(--cyan); }
 .feed-item.t-shield { border-left-color: var(--cyan); }
 .feed-item.t-win { border-left-color: var(--green); }
 .feed-item.t-sheriff { border-left-color: var(--gold); }
+.feed-item.t-power { border-left-color: #c09bff; color: #eadfff; }
 
 /* ---------- Muerto / pistola caída ---------- */
 
@@ -485,6 +524,17 @@ a { color: var(--cyan); }
   background: linear-gradient(180deg, rgba(255, 201, 60, 0.12), rgba(0, 0, 0, 0)), var(--card);
 }
 .pickup-card p { margin: 6px 0; font-size: 14.5px; }
+.pickup-beacon {
+  font-size: 64px;
+  line-height: 1.1;
+  margin: 6px 0 2px;
+  filter: drop-shadow(0 0 22px rgba(255, 201, 60, 0.8));
+  animation: beaconPulse 1.3s ease-in-out infinite;
+}
+@keyframes beaconPulse {
+  0%, 100% { transform: scale(1) translateY(0); filter: drop-shadow(0 0 14px rgba(255, 201, 60, 0.65)); }
+  50% { transform: scale(1.12) translateY(-4px); filter: drop-shadow(0 0 30px rgba(255, 201, 60, 0.98)); }
+}
 
 /* ---------- Fin de ronda ---------- */
 
@@ -539,6 +589,7 @@ a { color: var(--cyan); }
 .toast.t-shield { border-left-color: var(--cyan); }
 .toast.t-win { border-left-color: var(--green); background: rgba(10, 34, 25, 0.97); }
 .toast.t-sheriff { border-left-color: var(--gold); }
+.toast.t-power { border-left-color: #c09bff; background: rgba(27, 16, 48, 0.97); }
 .toast.t-error { border-left-color: var(--red); background: rgba(45, 12, 20, 0.97); }
 
 @keyframes toastIn {
@@ -576,31 +627,50 @@ a { color: var(--cyan); }
   width: 100%;
   height: 100%;
   object-fit: cover;
+  z-index: 0;
+}
+.ar-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
 }
 .cam-shade {
   position: absolute;
   inset: 0;
-  background: radial-gradient(circle at 50% 44%, rgba(0, 0, 0, 0) 26%, rgba(0, 0, 0, 0.5) 100%);
+  z-index: 1;
+  background: radial-gradient(circle at 50% 42%, rgba(0, 0, 0, 0) 30%, rgba(0, 0, 0, 0.45) 100%);
   pointer-events: none;
 }
 .cam-top {
   position: absolute;
   top: calc(10px + var(--safe-top));
-  left: 12px;
-  right: 12px;
+  left: 10px;
+  right: 10px;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 10px;
-  z-index: 3;
+  gap: 8px;
+  z-index: 4;
+}
+.cam-top-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  justify-content: flex-end;
 }
 .cam-top .btn.ghost {
-  background: rgba(0, 0, 0, 0.55);
+  background: rgba(0, 0, 0, 0.6);
   color: #fff;
-  border-color: rgba(255, 255, 255, 0.25);
+  border-color: rgba(255, 255, 255, 0.28);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
+  white-space: nowrap;
 }
+.cam-top .chip { padding: 7px 10px; font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
 
 .crosshair {
   position: absolute;
@@ -639,15 +709,22 @@ a { color: var(--cyan); }
 .cam-hint {
   position: absolute;
   left: 50%;
-  top: calc(42% + 94px);
+  top: calc(66px + var(--safe-top));
   transform: translateX(-50%);
-  width: min(92%, 430px);
+  width: max-content;
+  max-width: 92%;
   text-align: center;
   color: #fff;
   font-weight: 700;
-  font-size: 14px;
+  font-size: 13px;
   line-height: 1.3;
-  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95);
+  padding: 7px 13px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.58);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
   z-index: 3;
   pointer-events: none;
 }
@@ -657,44 +734,178 @@ a { color: var(--cyan); }
   left: 0;
   right: 0;
   bottom: 0;
-  padding: 16px 14px calc(18px + var(--safe-bottom));
-  background: linear-gradient(180deg, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.88) 42%);
+  padding: 22px 10px calc(12px + var(--safe-bottom));
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.9) 34%);
   z-index: 3;
+  pointer-events: none;
 }
+.cam-bottom > * { pointer-events: auto; }
 .cam-idle {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: 440px;
+  margin: 0 auto;
   text-align: center;
-  color: rgba(255, 255, 255, 0.92);
+  color: rgba(255, 255, 255, 0.94);
   font-weight: 700;
-  padding: 18px 10px;
+  padding: 16px 12px;
   text-shadow: 0 2px 8px rgba(0, 0, 0, 0.85);
 }
+.cam-idle.error .cam-spinner { display: none; }
+.cam-idle .btn { pointer-events: auto; }
+.cam-spinner {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.25);
+  border-top-color: var(--cyan);
+  animation: camSpin 0.9s linear infinite;
+}
+@keyframes camSpin { to { transform: rotate(360deg); } }
+
 .cam-target {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   max-width: 480px;
   margin: 0 auto;
-  background: rgba(14, 10, 26, 0.92);
+  background: rgba(14, 10, 26, 0.94);
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 18px;
-  padding: 14px;
+  padding: 11px 12px 12px;
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
 }
 .cam-target-info { text-align: center; }
 .cam-target-label {
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 800;
   letter-spacing: 1.2px;
   text-transform: uppercase;
   color: var(--gold);
 }
-.cam-target-name { font-size: 32px; font-weight: 900; line-height: 1.1; }
-.cam-target-sub { color: var(--muted); font-size: 14px; min-height: 20px; }
-.cam-target .btn.big { margin-top: 0; min-height: 64px; font-size: 21px; letter-spacing: 1px; }
+.cam-target-name { font-size: 25px; font-weight: 900; line-height: 1.12; overflow-wrap: anywhere; }
+.cam-target-sub { color: var(--muted); font-size: 13px; min-height: 18px; line-height: 1.3; }
+.cam-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+}
+.cam-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 4px 10px 4px 4px;
+  color: var(--text);
+  font-weight: 700;
+  font-size: 13px;
+  max-width: 150px;
+  min-height: 38px;
+  touch-action: manipulation;
+}
+.cam-chip .num-badge { width: 26px; height: 26px; flex: 0 0 26px; font-size: 13px; }
+.cam-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cam-chip.selected {
+  border-color: var(--orange, #ff9f43);
+  background: rgba(255, 159, 67, 0.2);
+  box-shadow: 0 0 0 2px rgba(255, 159, 67, 0.25);
+}
+.cam-actions { display: flex; flex-direction: column; gap: 7px; }
+.cam-target .btn.big { margin-top: 0; min-height: 58px; font-size: 19px; letter-spacing: 0.6px; }
+.btn.melee {
+  width: 100%;
+  min-height: 46px;
+  background: linear-gradient(135deg, rgba(255, 159, 67, 0.26), rgba(255, 59, 92, 0.2));
+  border: 1px solid rgba(255, 159, 67, 0.55);
+  color: #ffe3c2;
+  font-weight: 900;
+  letter-spacing: 0.4px;
+}
 .btn.reloading { filter: saturate(0.55) brightness(0.8); }
 
+/* Modo manual dentro del overlay: sin vídeo ni canvas, solo panel. */
+.camera.manual {
+  background:
+    radial-gradient(700px 420px at 50% 0%, rgba(160, 113, 255, 0.25) 0%, rgba(13, 10, 24, 0) 70%),
+    #0d0a18;
+}
+.camera.manual video,
+.camera.manual .ar-canvas,
+.camera.manual .cam-shade,
+.camera.manual .crosshair { display: none; }
+.camera.manual .cam-bottom { background: none; }
+
 body.cam-open { overflow: hidden; }
+
+/* ---------- Modal de registro facial ---------- */
+
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: 2400;
+  background: rgba(5, 3, 12, 0.82);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+}
+.modal-card {
+  width: min(100%, 430px);
+  max-height: 94vh;
+  max-height: 94dvh;
+  overflow-y: auto;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 15px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+}
+.modal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.modal-head h2 { margin: 0; font-size: 19px; }
+.reg-video-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  max-height: 46vh;
+  max-height: 46dvh;
+  background: #07050f;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid rgba(56, 201, 255, 0.3);
+}
+.reg-video-wrap video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1); /* espejo para la cámara frontal */
+  display: block;
+}
+.reg-status {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(8, 5, 18, 0.82);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.3;
+}
+.modal-card p { margin: 10px 0; }
+.modal-card .row { justify-content: center; }
+.modal-card .row .btn { flex: 1; min-width: 130px; }
+body.reg-open { overflow: hidden; }
 
 /* ---------- Pantallas más anchas ---------- */
 

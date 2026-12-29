@@ -1,7 +1,7 @@
 {
   "name": "MM2 IRL — Asesino, Sheriff e Inocente",
   "short_name": "MM2 IRL",
-  "description": "MM2 en la vida real: asesino, sheriff e inocente con insignias QR y la cámara del móvil.",
+  "description": "MM2 en la vida real: asesino, sheriff e inocente con cámara AR, reconocimiento facial y poderes del asesino.",
   "lang": "es",
   "start_url": "/",
   "display": "standalone",

@@ -3,12 +3,21 @@
 /**
  * MM2 IRL — servidor de salas en tiempo real.
  *
- * - 5 insignias QR fijas y reutilizables: mm2://player/1 ... mm2://player/5
- * - Cada sala tiene como máximo un jugador por número (Jugador 1..5).
- * - Asesino: recarga 1 s. Sheriff: recarga 3 s.
+ * - Sin QR: el objetivo se elige por número. La cámara AR del móvil detecta
+ *   cuerpos (COCO-SSD), reconoce la cara registrada de cada jugador
+ *   (face-api) y etiqueta a cada persona; si falla, se elige a mano.
+ * - Registro facial: cada jugador guarda en la sala una huella de 128 números
+ *   (sin foto). Solo se comparte mientras la ronda está en juego para que los
+ *   móviles puedan reconocer caras en local.
+ * - Asesino: lanza cuchillos (recarga 2 s) o apuñala de cerca (melee).
+ *   Tiene 3 poderes ofensivos de un uso por ronda:
+ *     · Instinto: revela quién es el sheriff durante 10 s.
+ *     · Cuchillo ardiente: su próximo ataque atraviesa el escudo.
+ *     · Furia: durante 8 s recarga en 0,6 s.
+ * - Sheriff: recarga 3 s; si mata a un inocente, muere y suelta la pistola.
  * - Inocente: un escudo de 3 s (un solo uso).
- * - Al morir el sheriff su pistola cae: su móvil muestra un QR temporal de
- *   "pistola caída" que un inocente debe escanear para recogerla.
+ * - Al morir el sheriff su pistola cae junto a su cuerpo: un inocente vivo
+ *   apunta con la cámara AR al cuerpo del sheriff caído para recogerla.
  */
 
 const path = require('path');
@@ -16,7 +25,6 @@ const http = require('http');
 const crypto = require('crypto');
 const express = require('express');
 const { Server } = require('socket.io');
-const QRCode = require('qrcode');
 
 const PORT = Number(process.env.PORT) || 3000;
 
@@ -25,10 +33,14 @@ const MIN_PLAYERS = 3;
 const REVEAL_MS = 15000;
 
 const SETTINGS = {
-  murdererCooldownMs: 1000,
-  sheriffCooldownMs: 3000,
-  shieldMs: 3000,
+  murdererCooldownMs: 2000, // lanzar cuchillo / melee
+  sheriffCooldownMs: 3000, // disparo de pistola
+  shieldMs: 3000, // escudo del inocente
   revealMs: REVEAL_MS,
+  frenzyMs: 8000, // Furia: duración
+  frenzyCooldownMs: 600, // Furia: recarga mientras está activa
+  instinctMs: 10000, // Instinto: tiempo que se revela el sheriff
+  faceSize: 128, // longitud de la huella facial (face-api)
 };
 
 const ROLE_ES = {
@@ -37,8 +49,7 @@ const ROLE_ES = {
   innocent: 'INOCENTE',
 };
 
-const TARGET_RE = /^mm2:\/\/player\/([1-5])$/;
-const PICKUP_RE = /^mm2:\/\/pickup\/([A-Z0-9]{4})\/([a-f0-9]{24})$/;
+const POWERS = ['instinct', 'flame', 'frenzy'];
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -110,10 +121,31 @@ function defaultGun() {
     pickedUpById: null,
     pickedUpByNum: null,
     pickedUpByName: null,
-    pickupToken: null,
-    pickupQrText: '',
-    pickupQrDataUrl: '',
   };
+}
+
+function freshPowersUsed() {
+  return { instinct: false, flame: false, frenzy: false };
+}
+
+function clearPowerTimers(room) {
+  if (!room.powerTimers) {
+    room.powerTimers = [];
+    return;
+  }
+  for (const timer of room.powerTimers) clearTimeout(timer);
+  room.powerTimers = [];
+}
+
+function schedulePowerExpiry(room, roundId, delayMs) {
+  const timer = setTimeout(() => {
+    room.powerTimers = room.powerTimers.filter((t) => t !== timer);
+    enqueue(room, async () => {
+      if (room.phase === 'playing' && room.roundId === roundId) broadcast(room);
+    });
+  }, delayMs + 40);
+  if (typeof timer.unref === 'function') timer.unref();
+  room.powerTimers.push(timer);
 }
 
 // ---------------------------------------------------------------------------
@@ -134,6 +166,7 @@ function makeRoom(code) {
     endReason: '',
     revealEndsAt: 0,
     revealTimer: null,
+    powerTimers: [],
     starting: false,
     emptySince: 0,
     lock: Promise.resolve(),
@@ -152,9 +185,13 @@ function addPlayer(room, num, name, socket) {
     shieldUsed: false,
     shieldUntil: 0,
     cooldownUntil: 0,
-    pickupToken: null,
-    pickupQrText: '',
-    pickupQrDataUrl: '',
+    // Huella facial (128 números). Nunca se envía una foto al servidor.
+    faceDescriptor: null,
+    // Poderes ofensivos del asesino (un uso por ronda).
+    powersUsed: freshPowersUsed(),
+    flameArmed: false,
+    frenzyUntil: 0,
+    instinctUntil: 0,
     joinedAt: Date.now(),
   };
   room.players.set(player.id, player);
@@ -171,7 +208,7 @@ function ensureHost(room) {
   room.hostId = next ? next.id : null;
 }
 
-/** Serializa las acciones que modifican una sala (evita carreras entre disparos). */
+/** Serializa las acciones que modifican una sala (evita carreras entre ataques). */
 function enqueue(room, fn) {
   const run = () => Promise.resolve().then(fn).catch((err) => console.error('[queue]', err));
   room.lock = room.lock.then(run, run);
@@ -194,6 +231,7 @@ function notify(room, player, text, type = 'info') {
 function publicState(room, viewer) {
   const now = Date.now();
   const pendingGun = room.phase === 'playing' && room.gun.dropped && !room.gun.pickedUpById;
+  const revealFaces = room.phase === 'reveal' || room.phase === 'playing';
 
   const players = [...room.players.values()].sort(byNum).map((p) => ({
     id: p.id,
@@ -202,9 +240,18 @@ function publicState(room, viewer) {
     alive: p.alive,
     connected: p.connected,
     isHost: p.id === room.hostId,
+    hasFace: Array.isArray(p.faceDescriptor),
+    // La huella facial solo viaja mientras la ronda está en juego y sirve
+    // para que los móviles reconozcan caras en local. Nunca se envía una foto.
+    faceDescriptor: revealFaces && p.faceDescriptor ? p.faceDescriptor : null,
     // Los roles solo se revelan cuando el jugador muere o la partida termina.
     role: room.phase === 'ended' || !p.alive ? p.role : null,
   }));
+
+  const isMurderer = viewer.role === 'murderer';
+  const sheriffAlive = [...room.players.values()].find((p) => p.alive && p.role === 'sheriff');
+  const instinctActive = isMurderer && viewer.instinctUntil > now;
+  const frenzyActive = isMurderer && viewer.frenzyUntil > now;
 
   const me = {
     id: viewer.id,
@@ -213,14 +260,26 @@ function publicState(room, viewer) {
     isHost: viewer.id === room.hostId,
     role: viewer.role,
     alive: viewer.alive,
+    hasFace: Array.isArray(viewer.faceDescriptor),
     shieldUsed: viewer.shieldUsed,
     shieldUntil: viewer.shieldUntil,
     cooldownUntil: viewer.cooldownUntil,
-    // QR temporal de pistola caída: solo lo ve el sheriff muerto que la soltó.
-    pickup:
-      pendingGun && viewer.id === room.gun.byId && viewer.pickupQrText
-        ? { text: viewer.pickupQrText, dataUrl: viewer.pickupQrDataUrl }
-        : null,
+    // Instinto: solo el asesino ve quién es el sheriff mientras dura.
+    instinct: instinctActive && sheriffAlive
+      ? {
+          until: viewer.instinctUntil,
+          sheriffNum: sheriffAlive.num,
+          sheriffName: sheriffAlive.name,
+        }
+      : null,
+    // Poderes ofensivos: solo existen para el asesino.
+    powers: isMurderer
+      ? {
+          instinct: { used: viewer.powersUsed.instinct, activeUntil: instinctActive ? viewer.instinctUntil : 0 },
+          flame: { used: viewer.powersUsed.flame, armed: viewer.flameArmed },
+          frenzy: { used: viewer.powersUsed.frenzy, activeUntil: frenzyActive ? viewer.frenzyUntil : 0 },
+        }
+      : null,
   };
 
   return {
@@ -236,6 +295,10 @@ function publicState(room, viewer) {
       murdererCooldownMs: SETTINGS.murdererCooldownMs,
       sheriffCooldownMs: SETTINGS.sheriffCooldownMs,
       shieldMs: SETTINGS.shieldMs,
+      revealMs: SETTINGS.revealMs,
+      frenzyMs: SETTINGS.frenzyMs,
+      frenzyCooldownMs: SETTINGS.frenzyCooldownMs,
+      instinctMs: SETTINGS.instinctMs,
       minPlayers: MIN_PLAYERS,
       maxSlots: MAX_SLOTS,
     },
@@ -294,37 +357,16 @@ function killPlayer(room, player) {
   player.alive = false;
   player.shieldUntil = 0;
   player.cooldownUntil = 0;
+  player.flameArmed = false;
+  player.frenzyUntil = 0;
+  player.instinctUntil = 0;
 }
 
 /**
- * El sheriff ha muerto: su pistola cae y su móvil muestra un QR temporal
- * que un inocente debe escanear para recogerla.
+ * El sheriff ha muerto: su pistola cae junto a su cuerpo. Los inocentes
+ * deben apuntarle con la cámara AR (reconociendo su cara) para recogerla.
  */
-async function dropGun(room, sheriff) {
-  const token = crypto.randomBytes(12).toString('hex');
-  const text = `mm2://pickup/${room.code}/${token}`;
-  let dataUrl = '';
-  try {
-    dataUrl = await QRCode.toDataURL(text, {
-      errorCorrectionLevel: 'M',
-      margin: 1,
-      width: 440,
-      color: { dark: '#000000', light: '#ffffff' },
-    });
-  } catch (err) {
-    console.error('[qr pickup]', err);
-  }
-
-  // Invalida QR de pistolas anteriores.
-  for (const p of room.players.values()) {
-    p.pickupToken = null;
-    p.pickupQrText = '';
-    p.pickupQrDataUrl = '';
-  }
-  sheriff.pickupToken = token;
-  sheriff.pickupQrText = text;
-  sheriff.pickupQrDataUrl = dataUrl;
-
+function dropGun(room, sheriff) {
   room.gun = {
     dropped: true,
     byId: sheriff.id,
@@ -334,14 +376,11 @@ async function dropGun(room, sheriff) {
     pickedUpById: null,
     pickedUpByNum: null,
     pickedUpByName: null,
-    pickupToken: token,
-    pickupQrText: text,
-    pickupQrDataUrl: dataUrl,
   };
 
   addEvent(
     room,
-    `🔫 ¡PISTOLA CAÍDA! El sheriff ${label(sheriff)} ha muerto. Los inocentes deben ir a su móvil y escanear su QR para recogerla.`,
+    `🔫 ¡PISTOLA CAÍDA! El sheriff ${label(sheriff)} ha muerto. Su pistola está junto a su cuerpo: un inocente debe apuntarle con la cámara AR para recogerla.`,
     'gun'
   );
 }
@@ -353,17 +392,17 @@ function endGame(room, winner) {
     clearTimeout(room.revealTimer);
     room.revealTimer = null;
   }
+  clearPowerTimers(room);
   room.revealEndsAt = 0;
   room.endReason =
     winner === 'good' ? 'El asesino fue eliminado.' : 'El asesino acabó con todos.';
   for (const p of room.players.values()) {
     p.shieldUntil = 0;
     p.cooldownUntil = 0;
-    p.pickupToken = null;
-    p.pickupQrText = '';
-    p.pickupQrDataUrl = '';
+    p.flameArmed = false;
+    p.frenzyUntil = 0;
+    p.instinctUntil = 0;
   }
-  room.gun.pickupToken = null;
   addEvent(
     room,
     winner === 'good'
@@ -415,6 +454,7 @@ async function startGame(room) {
 
   clearTimeout(room.revealTimer);
   room.revealTimer = null;
+  clearPowerTimers(room);
   room.starting = true;
   try {
     room.roundId += 1;
@@ -435,9 +475,10 @@ async function startGame(room) {
       p.shieldUsed = false;
       p.shieldUntil = 0;
       p.cooldownUntil = 0;
-      p.pickupToken = null;
-      p.pickupQrText = '';
-      p.pickupQrDataUrl = '';
+      p.powersUsed = freshPowersUsed();
+      p.flameArmed = false;
+      p.frenzyUntil = 0;
+      p.instinctUntil = 0;
     }
 
     room.phase = 'reveal';
@@ -449,7 +490,15 @@ async function startGame(room) {
       });
     }, SETTINGS.revealMs);
 
+    const missingFace = list.filter((p) => !p.faceDescriptor).length;
     addEvent(room, '🎭 Roles repartidos. Cada uno mira su rol en secreto.', 'info');
+    if (missingFace > 0) {
+      addEvent(
+        room,
+        `📸 ${missingFace} jugador${missingFace === 1 ? '' : 'es'} sin cara registrada: podrán ser identificados a mano.`,
+        'info'
+      );
+    }
     broadcast(room);
     return { ok: true };
   } finally {
@@ -542,7 +591,7 @@ io.on('connection', (socket) => {
     const existing = playerId ? room.players.get(playerId) : null;
 
     if (existing) {
-      // Reconexión / recarga de página: conserva número, rol y estado.
+      // Reconexión / recarga de página: conserva número, rol, cara y estado.
       if (existing.socketId && existing.socketId !== socket.id) {
         const old = io.sockets.sockets.get(existing.socketId);
         if (old) {
@@ -595,6 +644,37 @@ io.on('connection', (socket) => {
     broadcast(room);
   });
 
+  // ---- Registrar huella facial (128 números, sin foto) ----
+  socket.on('registerFace', (payload, ack) => {
+    withRoom(socket, ack, async (room, me) => {
+      if (!['lobby', 'reveal', 'ended'].includes(room.phase)) {
+        return {
+          ok: false,
+          message: 'Solo puedes registrar tu cara en el lobby, durante la revelación o al terminar la ronda.',
+        };
+      }
+      const desc = payload && payload.descriptor;
+      if (!Array.isArray(desc) || desc.length !== SETTINGS.faceSize) {
+        return { ok: false, message: 'Huella facial no válida. Debe tener 128 números.' };
+      }
+      const clean = [];
+      for (const value of desc) {
+        if (typeof value !== 'number' || !Number.isFinite(value) || Math.abs(value) > 10) {
+          return { ok: false, message: 'Huella facial no válida: contiene valores incorrectos.' };
+        }
+        clean.push(Math.round(value * 1e6) / 1e6);
+      }
+      if (!clean.some((v) => v !== 0)) {
+        return { ok: false, message: 'Huella facial no válida: vuelve a capturar tu cara.' };
+      }
+
+      me.faceDescriptor = clean;
+      addEvent(room, `📸 ${label(me)} registró su cara para el reconocimiento AR.`, 'info');
+      broadcast(room);
+      return { ok: true };
+    });
+  });
+
   // ---- Iniciar / reiniciar partida (solo host) ----
   socket.on('startGame', (_payload, ack) => {
     withRoom(socket, ack, async (room, me) => {
@@ -617,13 +697,13 @@ io.on('connection', (socket) => {
     });
   });
 
-  // ---- Disparar (asesino o sheriff) ----
-  socket.on('shoot', (payload, ack) => {
+  // ---- Atacar (asesino: cuchillo o melee; sheriff: pistola) ----
+  socket.on('attack', (payload, ack) => {
     withRoom(socket, ack, async (room, me) => {
       if (room.phase !== 'playing') return { ok: false, message: 'La ronda no está en juego.' };
-      if (!me.alive) return { ok: false, message: 'Estás muerto: no puedes disparar.' };
+      if (!me.alive) return { ok: false, message: 'Estás muerto: no puedes atacar.' };
       if (me.role !== 'murderer' && me.role !== 'sheriff') {
-        return { ok: false, message: 'Solo el asesino y el sheriff pueden disparar.' };
+        return { ok: false, message: 'Solo el asesino y el sheriff pueden atacar.' };
       }
 
       const now = Date.now();
@@ -637,45 +717,85 @@ io.on('connection', (socket) => {
         };
       }
 
-      const text = payload && typeof payload.scannedText === 'string' ? payload.scannedText.trim() : '';
-      const m = TARGET_RE.exec(text);
-      if (!m) return { ok: false, message: 'QR no válido. Escanea la insignia de un jugador.' };
+      const data = payload || {};
+      let attack = 'gun';
+      if (me.role === 'murderer') {
+        if (data.attack === undefined || data.attack === 'throw') attack = 'throw';
+        else if (data.attack === 'melee') attack = 'melee';
+        else return { ok: false, message: 'Tipo de ataque no válido.' };
 
-      const slot = Number(m[1]);
+        if (attack === 'melee' && data.close !== true) {
+          return {
+            ok: false,
+            code: 'far',
+            message: 'El melee solo funciona cuando estás cerca del objetivo.',
+          };
+        }
+      }
+
+      const slot = Number(data.targetNum);
+      if (!Number.isInteger(slot) || slot < 1 || slot > MAX_SLOTS) {
+        return { ok: false, message: 'Objetivo no válido. Elige un jugador del 1 al 5.' };
+      }
       const target = [...room.players.values()].find((p) => p.num === slot);
       if (!target) return { ok: false, message: `Jugador ${slot} no está en esta sala.` };
-      if (target.id === me.id) return { ok: false, message: 'No puedes dispararte a ti mismo.' };
+      if (target.id === me.id) return { ok: false, message: 'No puedes atacarte a ti mismo.' };
       if (!target.alive) return { ok: false, message: `Jugador ${slot} ya está eliminado.` };
 
       // ---------------- ASESINO ----------------
       if (me.role === 'murderer') {
-        me.cooldownUntil = now + SETTINGS.murdererCooldownMs;
+        const frenzyActive = me.frenzyUntil > now;
+        me.cooldownUntil =
+          now + (frenzyActive ? SETTINGS.frenzyCooldownMs : SETTINGS.murdererCooldownMs);
 
-        // Escudo del inocente: bloquea el disparo y se consume.
-        if (target.role === 'innocent' && target.shieldUntil > now) {
+        const flame = me.flameArmed;
+        if (flame) me.flameArmed = false; // el próximo ataque siempre lo consume
+
+        const shielded = target.role === 'innocent' && target.shieldUntil > now;
+
+        // Escudo del inocente: bloquea el ataque y se consume (salvo cuchillo ardiente).
+        if (shielded && !flame) {
           target.shieldUntil = 0;
-          addEvent(room, `🛡️ El escudo de ${label(target)} bloqueó el disparo del asesino.`, 'shield');
-          notify(room, me, `🛡️ ${label(target)} tenía escudo. Disparo bloqueado.`, 'shield');
-          notify(room, target, '🛡️ ¡Tu escudo te salvó! El asesino te disparó.', 'shield');
+          const how = attack === 'melee' ? 'la puñalada' : 'el cuchillo';
+          addEvent(room, `🛡️ El escudo de ${label(target)} bloqueó ${how} del asesino.`, 'shield');
+          notify(room, me, `🛡️ ${label(target)} tenía escudo. Ataque bloqueado.`, 'shield');
+          notify(room, target, '🛡️ ¡Tu escudo te salvó! El asesino te atacó.', 'shield');
           broadcast(room);
-          return { ok: true, result: 'blocked', targetNum: target.num };
+          return { ok: true, result: 'blocked', targetNum: target.num, attack, flame: false };
         }
+
+        if (shielded && flame) {
+          target.shieldUntil = 0;
+          addEvent(room, `🔥 El cuchillo ardiente del asesino atravesó el escudo de ${label(target)}.`, 'shield');
+          notify(room, me, `🔥 Tu cuchillo ardiente atravesó el escudo de ${label(target)}.`, 'power');
+          notify(room, target, '🔥 ¡Tu escudo fue atravesado por el cuchillo ardiente!', 'shield');
+        }
+
+        const howText = attack === 'melee'
+          ? `🗡️ El asesino apuñaló a ${label(target)} de cerca.`
+          : `🔪 El asesino lanzó un cuchillo a ${label(target)}.`;
+        addEvent(room, howText, 'death');
 
         killPlayer(room, target);
         addEvent(room, `💀 ${label(target)} fue eliminado. Era ${ROLE_ES[target.role]}.`, 'death');
-        notify(room, me, `Has matado a ${label(target)}: era ${ROLE_ES[target.role]}.`, 'death');
+        notify(
+          room,
+          me,
+          `${attack === 'melee' ? 'Has apuñalado a' : 'Le has dado a'} ${label(target)}: era ${ROLE_ES[target.role]}.`,
+          'death'
+        );
         notify(room, target, `💀 Has muerto. Eras ${ROLE_ES[target.role]}.`, 'death');
 
         const ended = checkWin(room);
-        if (!ended && target.role === 'sheriff') {
-          await dropGun(room, target);
-        }
+        if (!ended && target.role === 'sheriff') dropGun(room, target);
         broadcast(room);
         return {
           ok: true,
           result: ended ? 'ended' : 'killed',
           targetNum: target.num,
           targetRole: target.role,
+          attack,
+          flame: !!flame,
         };
       }
 
@@ -701,9 +821,7 @@ io.on('connection', (socket) => {
         notify(room, target, '💀 Has muerto. Eras INOCENTE (el sheriff te disparó por error).', 'death');
 
         const ended = checkWin(room);
-        if (!ended) {
-          await dropGun(room, me);
-        }
+        if (!ended) dropGun(room, me);
         broadcast(room);
         return {
           ok: true,
@@ -713,12 +831,75 @@ io.on('connection', (socket) => {
         };
       }
 
-      // No debería ocurrir (solo existe un sheriff vivo y no puede dispararse a sí mismo).
-      return { ok: false, message: 'No puedes disparar a ese jugador.' };
+      // No debería ocurrir (solo existe un sheriff vivo y no puede atacarse a sí mismo).
+      return { ok: false, message: 'No puedes atacar a ese jugador.' };
     });
   });
 
-  // ---- Recoger la pistola caída escaneando el QR del sheriff muerto ----
+  // ---- Poderes ofensivos del asesino ----
+  socket.on('usePower', (payload, ack) => {
+    withRoom(socket, ack, async (room, me) => {
+      if (room.phase !== 'playing') return { ok: false, message: 'La ronda no está en juego.' };
+      if (!me.alive) return { ok: false, message: 'Estás muerto: no puedes usar poderes.' };
+      if (me.role !== 'murderer') return { ok: false, message: 'Solo el asesino puede usar poderes.' };
+
+      const power = payload && payload.power;
+      if (!POWERS.includes(power)) return { ok: false, message: 'Poder no válido.' };
+      if (me.powersUsed[power]) {
+        return { ok: false, message: 'Ya usaste ese poder en esta ronda.' };
+      }
+
+      const now = Date.now();
+
+      if (power === 'instinct') {
+        const sheriff = [...room.players.values()].find((p) => p.alive && p.role === 'sheriff');
+        if (!sheriff) {
+          return { ok: false, message: 'No hay ningún sheriff vivo al que acechar.' };
+        }
+        me.powersUsed.instinct = true;
+        me.instinctUntil = now + SETTINGS.instinctMs;
+        schedulePowerExpiry(room, room.roundId, SETTINGS.instinctMs);
+        addEvent(
+          room,
+          `👁️ El asesino usó INSTINTO: durante ${SETTINGS.instinctMs / 1000} s sabe quién es el sheriff.`,
+          'power'
+        );
+        notify(room, me, `👁️ Instinto: el sheriff es ${label(sheriff)}.`, 'power');
+      } else if (power === 'flame') {
+        me.powersUsed.flame = true;
+        me.flameArmed = true;
+        addEvent(
+          room,
+          '🔥 El asesino encendió su CUCHILLO ARDIENTE: su próximo ataque atravesará el escudo.',
+          'power'
+        );
+        notify(room, me, '🔥 Cuchillo ardiente listo: tu próximo ataque atraviesa el escudo.', 'power');
+      } else if (power === 'frenzy') {
+        me.powersUsed.frenzy = true;
+        me.frenzyUntil = now + SETTINGS.frenzyMs;
+        if (me.cooldownUntil > now + SETTINGS.frenzyCooldownMs) {
+          me.cooldownUntil = now + SETTINGS.frenzyCooldownMs;
+        }
+        schedulePowerExpiry(room, room.roundId, SETTINGS.frenzyMs);
+        addEvent(
+          room,
+          `⚡ El asesino entra en FURIA: recarga de ${SETTINGS.frenzyCooldownMs / 1000} s durante ${SETTINGS.frenzyMs / 1000} s.`,
+          'power'
+        );
+        notify(
+          room,
+          me,
+          `⚡ FURIA activada: recarga de ${SETTINGS.frenzyCooldownMs / 1000} s durante ${SETTINGS.frenzyMs / 1000} s.`,
+          'power'
+        );
+      }
+
+      broadcast(room);
+      return { ok: true, power };
+    });
+  });
+
+  // ---- Recoger la pistola caída apuntando al cuerpo del sheriff caído ----
   socket.on('pickupGun', (payload, ack) => {
     withRoom(socket, ack, async (room, me) => {
       if (room.phase !== 'playing') return { ok: false, message: 'La ronda no está en juego.' };
@@ -729,13 +910,16 @@ io.on('connection', (socket) => {
         return { ok: false, message: 'La pistola ya no está disponible.' };
       }
 
-      const text = payload && typeof payload.scannedText === 'string' ? payload.scannedText.trim() : '';
-      const m = PICKUP_RE.exec(text);
-      if (!m || m[1] !== room.code || !room.gun.pickupToken || m[2] !== room.gun.pickupToken) {
+      const slot = Number(payload && payload.targetNum);
+      if (!Number.isInteger(slot) || slot < 1 || slot > MAX_SLOTS) {
+        return { ok: false, message: 'Cuerpo no válido. Apunta con la cámara al sheriff caído.' };
+      }
+      if (slot !== room.gun.byNum) {
         return {
           ok: false,
-          message:
-            'Ese no es el QR de la pistola caída. Ve al móvil del sheriff muerto y escanea su pantalla.',
+          message: `Esa no es la pistola caída. Apunta al cuerpo de Jugador ${room.gun.byNum}${
+            room.gun.byName ? ` (${room.gun.byName})` : ''
+          }, el sheriff caído.`,
         };
       }
 
@@ -743,20 +927,13 @@ io.on('connection', (socket) => {
       room.gun.pickedUpById = me.id;
       room.gun.pickedUpByNum = me.num;
       room.gun.pickedUpByName = me.name;
-      room.gun.pickupToken = null; // el QR deja de ser válido
-
-      for (const p of room.players.values()) {
-        p.pickupToken = null;
-        p.pickupQrText = '';
-        p.pickupQrDataUrl = '';
-      }
 
       me.role = 'sheriff';
       me.shieldUntil = 0;
       me.shieldUsed = true;
       me.cooldownUntil = now + SETTINGS.sheriffCooldownMs;
 
-      addEvent(room, `⭐ ${label(me)} recogió la pistola caída y ahora es SHERIFF.`, 'sheriff');
+      addEvent(room, `⭐ ${label(me)} recogió la pistola caída del cuerpo del sheriff y ahora es SHERIFF.`, 'sheriff');
       notify(room, me, `⭐ Ahora eres SHERIFF. Recarga: ${SETTINGS.sheriffCooldownMs / 1000} s.`, 'sheriff');
       broadcast(room);
       return { ok: true };
@@ -798,6 +975,7 @@ io.on('connection', (socket) => {
         ensureHost(room);
         if (room.players.size === 0) {
           if (room.revealTimer) clearTimeout(room.revealTimer);
+          clearPowerTimers(room);
           rooms.delete(room.code);
           return;
         }
@@ -848,6 +1026,7 @@ setInterval(() => {
     if (!room.emptySince) room.emptySince = now;
     if (now - room.emptySince > 30 * 60 * 1000) {
       if (room.revealTimer) clearTimeout(room.revealTimer);
+      clearPowerTimers(room);
       rooms.delete(code);
     }
   }
