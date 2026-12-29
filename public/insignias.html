@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Insignias MM2 IRL — Jugador 1 a 5 (imprimir una vez)</title>
+  <style>
+    :root {
+      --c1: #ff3b5c;
+      --c2: #ffb020;
+      --c3: #1fae78;
+      --c4: #1a9fe0;
+      --c5: #8a52ff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #14101f;
+      color: #f4f0ff;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    }
+    .top {
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 20px 16px 8px;
+    }
+    .top h1 { font-size: 24px; margin: 0 0 6px; }
+    .top p { color: #b8b0d4; font-size: 14.5px; margin: 0 0 8px; line-height: 1.45; }
+    .top ol { color: #d9d3ef; font-size: 14px; margin: 6px 0 12px; padding-left: 20px; line-height: 1.5; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0 4px; }
+    .btn {
+      border: none;
+      border-radius: 12px;
+      padding: 12px 18px;
+      font: inherit;
+      font-weight: 800;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-block;
+    }
+    .btn.print { background: linear-gradient(135deg, #ff3b5c, #ff7a3c); color: #fff; }
+    .btn.back { background: #251b42; color: #f4f0ff; border: 1px solid rgba(255,255,255,.15); }
+    .downloads { font-size: 13px; color: #b8b0d4; margin-top: 8px; }
+    .downloads a { color: #38c9ff; margin-right: 8px; white-space: nowrap; }
+
+    .sheet {
+      width: 210mm;
+      max-width: 100%;
+      margin: 14px auto 30px;
+      background: #fff;
+      color: #000;
+      padding: 8mm;
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 4mm;
+      box-shadow: 0 20px 60px rgba(0,0,0,.5);
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .card {
+      height: 86mm;
+      border: 1.5px dashed #7a7a7a;
+      border-radius: 5mm;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1.5mm;
+      padding: 3mm 4mm;
+      text-align: center;
+      break-inside: avoid;
+      page-break-inside: avoid;
+      overflow: hidden;
+      position: relative;
+      background: #fff;
+    }
+    .card .stripe {
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 3.2mm;
+      border-radius: 5mm 5mm 0 0;
+    }
+    .card.n1 .stripe { background: var(--c1); }
+    .card.n2 .stripe { background: var(--c2); }
+    .card.n3 .stripe { background: var(--c3); }
+    .card.n4 .stripe { background: var(--c4); }
+    .card.n5 .stripe { background: var(--c5); }
+    .card .num {
+      font-size: 25pt;
+      font-weight: 900;
+      letter-spacing: .5px;
+      line-height: 1;
+      margin-top: 1.5mm;
+    }
+    .card .qr {
+      width: 52mm;
+      height: 52mm;
+      display: block;
+    }
+    .card .foot {
+      font-size: 8pt;
+      color: #333;
+      line-height: 1.2;
+    }
+    .card .foot b { color: #000; }
+
+    @media (max-width: 760px) {
+      .sheet { width: auto; margin: 14px 10px 30px; padding: 10px; gap: 8px; }
+      .card { height: auto; min-height: 240px; padding: 14px 8px; }
+      .card .qr { width: 150px; height: 150px; }
+      .card .num { font-size: 24px; }
+    }
+
+    @page { size: A4; margin: 8mm; }
+
+    @media print {
+      body { background: #fff; }
+      .no-print { display: none !important; }
+      .sheet {
+        width: auto;
+        max-width: none;
+        margin: 0;
+        padding: 0;
+        box-shadow: none;
+        gap: 4mm;
+      }
+      .card { height: 86mm; }
+    }
+  </style>
+</head>
+<body>
+  <div class="top no-print">
+    <h1>🖨️ Insignias MM2 IRL — Jugador 1 a 5</h1>
+    <p>Imprime esta hoja <b>una sola vez</b> y recorta las 5 tarjetas. Los QR son siempre los mismos: sirven para todas las partidas, no hay que imprimir nada nuevo nunca más.</p>
+    <ol>
+      <li>Pulsa <b>Imprimir</b> en A4 a <b>escala 100%</b> (sin “ajustar al tamaño”).</li>
+      <li>Recorta las 5 tarjetas por la línea discontinua.</li>
+      <li>En cada partida, cada persona coge su tarjeta (<b>Jugador 1</b>, <b>Jugador 2</b>…), la lleva visible y elige ese mismo número en la web.</li>
+      <li>El asesino o el sheriff apuntan con la cámara al QR de la tarjeta y disparan. La pantalla les dice a qué jugador han detectado.</li>
+    </ol>
+    <div class="actions">
+      <button class="btn print" onclick="window.print()">🖨️ Imprimir (A4)</button>
+      <a class="btn back" href="/">← Volver al juego</a>
+    </div>
+    <div class="downloads">
+      Descargar PNG individual: 
+      <a href="/insignias/jugador-1.png" download>Jugador 1</a>
+      <a href="/insignias/jugador-2.png" download>Jugador 2</a>
+      <a href="/insignias/jugador-3.png" download>Jugador 3</a>
+      <a href="/insignias/jugador-4.png" download>Jugador 4</a>
+      <a href="/insignias/jugador-5.png" download>Jugador 5</a>
+    </div>
+  </div>
+
+  <div class="sheet">
+    <div class="card n1">
+      <div class="stripe"></div>
+      <div class="num">JUGADOR 1</div>
+      <img class="qr" src="/insignias/jugador-1.svg" alt="QR Jugador 1">
+      <div class="foot"><b>MM2 IRL</b> · Escanea esta insignia para apuntar a este jugador</div>
+    </div>
+    <div class="card n2">
+      <div class="stripe"></div>
+      <div class="num">JUGADOR 2</div>
+      <img class="qr" src="/insignias/jugador-2.svg" alt="QR Jugador 2">
+      <div class="foot"><b>MM2 IRL</b> · Escanea esta insignia para apuntar a este jugador</div>
+    </div>
+    <div class="card n3">
+      <div class="stripe"></div>
+      <div class="num">JUGADOR 3</div>
+      <img class="qr" src="/insignias/jugador-3.svg" alt="QR Jugador 3">
+      <div class="foot"><b>MM2 IRL</b> · Escanea esta insignia para apuntar a este jugador</div>
+    </div>
+    <div class="card n4">
+      <div class="stripe"></div>
+      <div class="num">JUGADOR 4</div>
+      <img class="qr" src="/insignias/jugador-4.svg" alt="QR Jugador 4">
+      <div class="foot"><b>MM2 IRL</b> · Escanea esta insignia para apuntar a este jugador</div>
+    </div>
+    <div class="card n5">
+      <div class="stripe"></div>
+      <div class="num">JUGADOR 5</div>
+      <img class="qr" src="/insignias/jugador-5.svg" alt="QR Jugador 5">
+      <div class="foot"><b>MM2 IRL</b> · Escanea esta insignia para apuntar a este jugador</div>
+    </div>
+  </div>
+</body>
+</html>

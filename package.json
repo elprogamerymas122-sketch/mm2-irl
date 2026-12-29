@@ -1,0 +1,25 @@
+{
+  "name": "mm2-irl",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MM2 en la vida real: asesino, sheriff e inocente con insignias QR y camara del movil",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "public": "cloudflared tunnel --url http://localhost:3000 --no-autoupdate",
+    "test": "node scripts/test-game.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "qrcode": "^1.5.4",
+    "socket.io": "^4.8.1"
+  },
+  "devDependencies": {
+    "jsqr": "^1.4.0",
+    "socket.io-client": "^4.8.1"
+  }
+}

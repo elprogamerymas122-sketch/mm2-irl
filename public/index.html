@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0d0a18">
+  <meta name="description" content="MM2 en la vida real: asesino, sheriff e inocente con insignias QR y la cámara del móvil.">
+  <title>MM2 IRL — Asesino, Sheriff e Inocente</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div id="connBanner" class="conn-banner hidden">Sin conexión… reconectando</div>
+  <div id="toasts" class="toasts" aria-live="assertive"></div>
+
+  <!-- ===================== INICIO ===================== -->
+  <main id="home" class="home">
+    <header class="hero">
+      <div class="logo">🔪 MM2 <span>IRL</span></div>
+      <p class="tagline">Asesino, Sheriff e Inocente… en la vida real.</p>
+    </header>
+
+    <section class="card">
+      <label class="label" for="nameInput">Tu nombre (opcional)</label>
+      <input id="nameInput" class="input" maxlength="14" placeholder="Ej. Juan" autocomplete="off" autocapitalize="words">
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">Crear sala</h2>
+      <p class="muted small">Elige tu número: el de tu tarjeta impresa (Jugador 1–5).</p>
+      <div id="createSlots" class="slot-grid"></div>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">Unirse con código</h2>
+      <div class="row">
+        <input id="codeInput" class="input code-input" maxlength="4" placeholder="CÓDIGO" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="Código de sala">
+        <button id="peekBtn" class="btn" type="button" data-action="peek">Buscar</button>
+      </div>
+      <div id="joinSlots" class="slot-picker hidden"></div>
+    </section>
+
+    <p class="hint">Mínimo 3 jugadores · Máximo 5 · Todos en el mismo lugar</p>
+    <a class="link-btn" href="/insignias.html" target="_blank" rel="noopener">🖨️ Imprimir insignias (Jugador 1–5)</a>
+  </main>
+
+  <!-- ===================== APP ===================== -->
+  <main id="app" class="app hidden"></main>
+
+  <!-- ===================== CÁMARA ===================== -->
+  <div id="camera" class="camera hidden" aria-hidden="true">
+    <video id="camVideo" playsinline autoplay muted></video>
+    <div class="cam-shade"></div>
+
+    <div class="cam-top">
+      <button id="camClose" class="btn ghost small" type="button">✕ Cerrar</button>
+      <div id="camBadge" class="chip chip-dark">Cámara</div>
+    </div>
+
+    <div class="crosshair" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="cam-hint" id="camHint">Apunta al QR de tu objetivo</div>
+
+    <div class="cam-bottom">
+      <div id="camIdle" class="cam-idle">Iniciando cámara…</div>
+      <div id="camTarget" class="cam-target hidden">
+        <div class="cam-target-info">
+          <div class="cam-target-label" id="camTargetLabel">Objetivo detectado</div>
+          <div class="cam-target-name" id="camTargetName">Jugador 3</div>
+          <div class="cam-target-sub" id="camTargetSub"></div>
+        </div>
+        <button id="fireBtn" class="btn danger big" type="button">DISPARAR</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/vendor/jsQR.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
